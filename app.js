@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-var KEY='',DATA=null,WEB=true,ID='',ask=null,S=null,tab='book',month='',who='',mode='month',anchor='',showTable=false,loadedAt=0,loading=false,snackT=0,Q=[],busy=false,again=false,stuck=false;
+var KEY='',DATA=null,WEB=true,ID='',ask=null,S=null,tab='book',month='',who='',mode='month',anchor='',showTable=false,loadedAt=0,loading=false,snackT=0,Q=[],busy=false,again=false,stuck=false,deep=false;
 var $=function(id){return document.getElementById(id)};
 // 가게 이름 같은 바깥 글은 항상 글자로만 넣음
 function h(tag,attrs){var e=document.createElement(tag),i;attrs=attrs||{};
@@ -44,20 +44,25 @@ function net(action,q){var c=new AbortController(),t=setTimeout(function(){c.abo
 function call(action,q){if(WEB)return net(action,q);return new Promise(function(ok,no){
   google.script.run.withSuccessHandler(function(t){var r;try{r=JSON.parse(t)}catch(e){return no(new Error('응답을 읽지 못했습니다.'))}r.error?no(new Error(r.error)):ok(r)})
     .withFailureHandler(function(){no(new Error('연결하지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요.'))}).appCall(KEY,action,JSON.stringify(q||{}))})}
-function sync(){var t=stuck?'저장하지 못한 기록 '+Q.length+'건':Q.length?'저장하는 중':loading&&S?'새 기록 확인 중':'';$('sync').textContent=t;$('sync').hidden=!t}
+function sync(){var t=stuck?'저장하지 못한 기록 '+Q.length+'건':Q.length?'저장하는 중':loading&&!deep&&S?'새 기록 확인 중':'';$('sync').textContent=t;$('sync').hidden=!t}
 function take(r){var first=!S,same=S&&JSON.stringify([S.book,S.wait,S.cats,S.splits])===JSON.stringify([r.book,r.wait,r.cats,r.splits])&&S.now.slice(0,10)===r.now.slice(0,10);S=r;loadedAt=Date.now();
   if(first){month=r.now.slice(0,7);anchor=today();if(r.wait.length)tab='wait';$('foot').hidden=false}if(!same)render();save()}
 // 저장할 것이 남아 있으면 옛 자료가 화면을 덮지 않도록 저장이 끝난 뒤에 불러옴
-function load(tell){if(loading||(WEB&&!KEY))return;if(Q.length&&S){again=true;return}loading=true;sync();
-  call('load').then(function(r){loading=false;if(Q.length&&S){again=true}else{take(r);if(tell)snack('새로고침했습니다.')}})
-  .catch(function(e){loading=false;if(e.bad&&WEB)return;if(S)snack(e.message);else $('main').replaceChildren(h('div',{'class':'empty'},e.message,h('div',{},h('button',{'class':'link',on:{click:function(){load()}}},'다시 시도'))))})
-  .then(function(){sync();pump()})}
+// 먼저 바뀐 것이 있는지만 빨리 묻고(quick), 시트를 읽은 지 오래된 답이면 조용히 시트를 한 번 더 확인함(full)
+function load(tell,full){if(loading||(WEB&&!KEY))return;if(Q.length&&S){again=true;return}loading=true;deep=!!full;sync();var t0=performance.now(),more=false;
+  call('load',full||tell?{}:{quick:true,tag:S&&S.tag}).then(function(r){loading=false;more=r.age>20;if(!full)took=performance.now()-t0;
+    if(Q.length&&S){again=true;more=false}else if(r.same){S.now=clock();S.ms=r.ms;loadedAt=Date.now();save();times()}else{if(full&&S)r.ms=S.ms;take(r);times();if(tell)snack('새로고침했습니다.')}})
+  .catch(function(e){loading=false;if((e.bad&&WEB)||(full&&S))return;if(S)snack(e.message);else $('main').replaceChildren(h('div',{'class':'empty'},e.message,h('div',{},h('button',{'class':'link',on:{click:function(){load()}}},'다시 시도'))))})
+  .then(function(){sync();pump();if(more)load(false,true)})}
+var took=0;
+function timeText(){var f=function(n){return (n/1000).toFixed(1)+'초'};return (took?'새 기록 확인 '+f(took)+' · ':'')+'서버 처리 '+f(S.ms||0)}
+function times(){var e=$('times');if(e)e.textContent=timeText()}
 document.addEventListener('visibilitychange',function(){if(document.hidden||!S)return;if(Q.length)pump();else if(Date.now()-loadedAt>60000&&!$('dlg').open)load()});
 window.addEventListener('online',function(){pump()});
 
 // 화면을 먼저 바꾸고 저장은 뒤에서 차례로 보냄. 보내지 못한 것은 휴대폰에 남겨 다음에 다시 보냄
 function keep(){try{localStorage.setItem('ledgerQ',JSON.stringify(Q))}catch(e){}}
-function send(act,q){Q.push({act:act,q:q});keep();save();sync();pump()}
+function send(act,q){delete S.tag;Q.push({act:act,q:q});keep();save();sync();pump()}
 function pump(){if(busy||!Q.length||!S)return;busy=true;stuck=false;sync();var ops=Q.slice(0,20);
   call('batch',{ops:ops}).then(function(o){busy=false;Q.splice(0,ops.length);keep();var bad='',note='',changed=false;
     o.r.forEach(function(x){if(x.error)bad=x.error;if(x.note)note=x.note;
@@ -105,7 +110,7 @@ function viewBook(){
     if(d!==day){day=d;var t=sum(rows.filter(function(x){return x.d.slice(0,10)===d}),'지출');out.push(h('div',{'class':'day'},h('span',{},dayName(d)),h('span',{'class':'num'},t?won(t):'')));box=h('div',{'class':'list'});out.push(box)}
     box.append(h('button',{type:'button','class':'row',on:{click:function(){if(r.g&&spOf(r.g)&&find(r.g))group(r.g);else edit(r)}}},h('span',{'class':'l'},h('span',{'class':'t'},title(r)),h('span',{'class':'muted'},[r.c||'미정',r.u,share(r),r.x!==title(r)?r.x:''].filter(Boolean).join(' · '))),h('span',{'class':'num'},(r.k==='수입'?'+':'')+won(r.a||0),r.k==='이체'?h('span',{'class':'muted',css:'text-align:right;font-weight:400'},'이체'):'')))});
   if(ask)out.push(h('button',{type:'button','class':'btn2',css:'background:var(--act-soft);margin-top:20px',on:{click:function(){var a=ask;ask=null;a.prompt();render()}}},'홈 화면에 앱으로 설치'));
-  out.push(h('div',{css:'text-align:center;margin-top:20px'},h('a',{'class':'link',css:'display:inline-block;line-height:44px;text-decoration:none',href:S.url,target:'_blank',rel:'noopener noreferrer'},'구글 시트 열기'),h('div',{'class':'muted'},'서버 처리 '+(S.ms/1000).toFixed(1)+'초')));
+  out.push(h('div',{css:'text-align:center;margin-top:20px'},h('a',{'class':'link',css:'display:inline-block;line-height:44px;text-decoration:none',href:S.url,target:'_blank',rel:'noopener noreferrer'},'구글 시트 열기'),h('div',{'class':'muted'},h('span',{id:'times'},timeText()))));
   return out}
 function share(r){var s=spOf(r.id),p=r.g&&find(r.g);return s?(s.done?won(s.total)+' 정산 끝':won(s.total)+'의 '+s.ours+'/'+s.all):p?title(p):''}
 function title(r){return r.s||(r.p==='직접 입력'&&!r.x?(r.c||'직접 입력'):r.t)}
