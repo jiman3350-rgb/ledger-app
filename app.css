@@ -1,9 +1,9 @@
-:root{color-scheme:light;--bg:#f2f4f3;--card:#fff;--ink:#191919;--sub:#5f6663;--line:#e3e7e5;--fill:#ebefed;--act:#17594a;--act-ink:#fff;--act-soft:#dcebe6;--spend:#257de0;--income:#00b894;--u0:#f47230;--u1:#6a4ce2;--bad:#b52f30}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101211;--card:#191919;--ink:#efefef;--sub:#a3a9a6;--line:#2c302e;--fill:#262a28;--act:#7fd1b9;--act-ink:#0d231d;--act-soft:#1d3a32;--spend:#338ced;--income:#00a888;--u0:#e76624;--u1:#9887ef;--bad:#f28a8a}}
+:root{color-scheme:light;--bg:#f2f4f3;--card:#fff;--ink:#191919;--sub:#5f6663;--line:#e3e7e5;--fill:#ebefed;--act:#17594a;--act-ink:#fff;--act-soft:#dcebe6;--spend:#257de0;--income:#00b894;--u0:#f47230;--u1:#6a4ce2;--bad:#b52f30;--c0:#257de0;--c1:#f47230;--c2:#00b894;--c3:#f2a600;--c4:#ee7fac;--cmp:#949c98}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101211;--card:#191919;--ink:#efefef;--sub:#a3a9a6;--line:#2c302e;--fill:#262a28;--act:#7fd1b9;--act-ink:#0d231d;--act-soft:#1d3a32;--spend:#338ced;--income:#00a888;--u0:#e76624;--u1:#9887ef;--bad:#f28a8a;--c0:#338ced;--c1:#e76624;--c2:#00a888;--c3:#d28e05;--c4:#e24d8b;--cmp:#7f8783}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",Roboto,sans-serif;-webkit-text-size-adjust:100%;word-break:keep-all;overflow-wrap:anywhere}
-button,input{font:inherit;color:inherit}
+button,input,select{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 :focus-visible{outline:2px solid var(--act);outline-offset:2px}
 [hidden]{display:none!important}
@@ -92,3 +92,4 @@ form{padding:8px 16px 28px}
 .btn2{width:100%;min-height:48px;border-radius:12px;background:var(--fill);font-weight:600;margin-top:12px}
 .item{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);min-height:56px}
 .item>span:first-child{flex:1;min-width:0}
+.item.go svg{width:18px;height:18px;fill:none;stroke:var(--sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
