@@ -86,6 +86,36 @@ function unlink(r,s){put(Object.assign({},r,{at:'확인대기',k:'수입',c:'',m
 function find(id){return S.book.concat(S.wait).filter(function(x){return x.id===id})[0]}
 function clock(){return new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ')}
 
+// ---- 푸시 알림: 구글 밖에 둔 화면에서만 됨. 종류는 기기마다 고름
+var WANT={pay:true,both:true,budget:true,night:true};
+function canPush(){return WEB&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window}
+function pushOn(){var p=read('ledgerPush');return canPush()&&Notification.permission==='granted'&&p&&p.e?p:null}
+function subOf(s){var j=s.toJSON();return {e:s.endpoint,k:j.keys.p256dh,a:j.keys.auth}}
+function bytes(t){var b=atob(t.replace(/-/g,'+').replace(/_/g,'/')),a=new Uint8Array(b.length),i;for(i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+function subscribe(key,want){return navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription().then(function(s){
+    var old=s&&s.options&&s.options.applicationServerKey;if(s&&old&&String(new Uint8Array(old))!==String(bytes(key)))return s.unsubscribe().then(function(){return null});return s})
+  .then(function(s){return s||r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(key)})})})
+  .then(function(s){var q=subOf(s);return call('push',{op:'on',sub:q,want:want}).then(function(){write('ledgerPush',{e:q.e,want:want,key:key});return q})})}
+// 휴대폰이 알림 주소를 바꾸면 다시 등록함
+function repush(){var p=pushOn();if(!p)return;navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription()}).then(function(s){if(!s||s.endpoint!==p.e)return subscribe(p.key,p.want)}).catch(function(){})}
+function alarm(){
+  var box=h('div'),err=h('p',{'class':'err',role:'alert',hidden:true}),key='',busyNow=false,ios=/iPhone|iPad|iPod/.test(navigator.userAgent),want=Object.assign({},WANT,(read('ledgerPush')||{}).want);
+  function fail(e){busyNow=false;err.textContent=e&&/모르는 요청/.test(e.message)?'새 연동 코드(v3.9)로 교체한 뒤에 쓸 수 있습니다.':e&&e.name==='NotAllowedError'?'휴대폰에서 알림이 허용되지 않았습니다.':e&&e.message||'알림을 켜지 못했습니다.';draw();err.hidden=false}
+  function p(t){return h('p',{css:'margin:4px 0 12px'},t)}
+  function pick(k,label,sub,off){var c=h('input',{type:'checkbox',disabled:off||busyNow,on:{change:function(){want[k]=c.checked;if(pushOn()){busyNow=true;draw();subscribe(read('ledgerPush').key,want).then(function(){busyNow=false;draw();snack('알림 설정을 저장했습니다.')}).catch(function(e){want[k]=!want[k];fail(e)})}else draw()}}});c.checked=!!want[k]&&!off;return h('label',{'class':'chk'},c,h('span',{},label,sub?h('span',{'class':'muted',css:'display:block'},sub):''))}
+  function main(label,fn,off){return h('button',{type:'button','class':'save',disabled:off||busyNow,on:{click:fn}},busyNow?'잠시만 기다려 주세요':label)}
+  function draw(){err.hidden=true;var on=pushOn(),other=S.users.filter(function(u){return u!==S.me})[0];
+    if(!canPush())return box.replaceChildren(p(ios?'아이폰은 홈 화면에 추가한 가계부 아이콘으로 열어야 알림을 켤 수 있습니다.':'이 화면에서는 알림을 켤 수 없습니다. 홈 화면에 설치한 가계부로 열어 주세요.'),ios?h('p',{'class':'muted'},'이미 홈 화면 아이콘으로 열었는데도 이 글이 보이면 알려 주세요.'):'');
+    if(Notification.permission==='denied')return box.replaceChildren(p('휴대폰에서 이 앱의 알림이 막혀 있습니다.'),h('p',{'class':'muted'},ios?'설정 > 알림 > 우리 가계부에서 알림 허용을 켠 뒤 앱을 다시 열어 주세요.':'앱 아이콘을 길게 눌러 앱 정보 > 알림을 켠 뒤 앱을 다시 열어 주세요.'));
+    box.replaceChildren(p(on?'이 휴대폰에서 알림을 받고 있습니다.':'앱을 닫아 두어도 휴대폰에 알림이 뜹니다. 받을 것을 고르고 켜 주세요.'),
+      pick('pay','새 결제','기록된 결제와 카테고리를 골라야 할 결제'),pick('both',other+' 님의 결제도 받기','',!want.pay),pick('budget','예산','한도의 80%에 닿을 때와 넘을 때'),pick('night','밤 하루 정리','매일 밤 오늘 쓴 돈과 확인할 것'),err,
+      on?main('시험 알림 보내기',function(){busyNow=true;draw();navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription()}).then(function(s){if(!s)throw new Error('알림을 껐다가 다시 켜 주세요.');return call('push',{op:'test',sub:subOf(s)})}).then(function(r){busyNow=false;draw();snack(r.full?'보냈습니다. 곧 알림이 뜹니다.':'보냈습니다. 내용 없이 짧은 알림으로 뜹니다.')}).catch(fail)})
+        :main(key?'알림 켜기':'준비하는 중',function(){busyNow=true;draw();Notification.requestPermission().then(function(x){if(x!=='granted'){var e=new Error('');e.name='NotAllowedError';throw e}return subscribe(key,want)}).then(function(){busyNow=false;draw();render();snack('알림을 켰습니다.')}).catch(fail)},!key),
+      on?h('button',{type:'button','class':'btn2',disabled:busyNow,on:{click:function(){busyNow=true;draw();navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription()}).then(function(s){var q=s?subOf(s):{e:on.e};return call('push',{op:'off',sub:q}).then(function(){return s&&s.unsubscribe()})}).then(function(){write('ledgerPush',null);busyNow=false;prep();draw();render();snack('알림을 껐습니다.')}).catch(fail)}}},'이 휴대폰 알림 끄기'):'')}
+  function prep(){if(canPush()&&!pushOn()&&Notification.permission!=='denied'&&!key)call('push',{op:'key'}).then(function(r){key=r.key;draw()}).catch(fail)}
+  draw();sheet('휴대폰 알림',[box]);prep()}
+function goTab(t){if(!S||!/^(book|wait|stat)$/.test(t))return;if($('dlg').open)$('dlg').close();tab=t;month=S.now.slice(0,7);render();window.scrollTo(0,0);load()}
+
 // ---- 배달 구분과 예산: 서버와 같은 셈. b는 가게 이름이나 알림 글에 배달 앱 이름이 있다는 표시
 var DINE='외식·카페',SPECIAL='특별지출',EAT=/배달|배민|우아한\s?형제|요기요|쿠팡\s?이츠|땡겨요/;
 function eats(x,b){return !/배달\s*아님/.test(x||'')&&(!!b||EAT.test(x||''))}
@@ -122,7 +152,8 @@ function viewBook(){
     if(d!==day){day=d;var t=sum(rows.filter(function(x){return x.d.slice(0,10)===d}),'지출');out.push(h('div',{'class':'day'},h('span',{},dayName(d)),h('span',{'class':'num'},t?won(t):'')));box=h('div',{'class':'list'});out.push(box)}
     box.append(h('button',{type:'button','class':'row',on:{click:function(){if(r.g&&spOf(r.g)&&find(r.g))group(r.g);else edit(r)}}},h('span',{'class':'l'},h('span',{'class':'t'},title(r)),h('span',{'class':'muted'},[(r.c||'미정')+(deliv(r)?' (배달)':''),r.u,share(r),r.x!==title(r)?r.x:''].filter(Boolean).join(' · '))),h('span',{'class':'num'},(r.k==='수입'?'+':'')+won(r.a||0),r.k==='이체'?h('span',{'class':'muted',css:'text-align:right;font-weight:400'},'이체'):'')))});
   if(ask)out.push(h('button',{type:'button','class':'btn2',css:'background:var(--act-soft);margin-top:20px',on:{click:function(){var a=ask;ask=null;a.prompt();render()}}},'홈 화면에 앱으로 설치'));
-  out.push(h('div',{css:'text-align:center;margin-top:20px'},h('a',{'class':'link',css:'display:inline-block;line-height:44px;text-decoration:none',href:S.url,target:'_blank',rel:'noopener noreferrer'},'구글 시트 열기'),h('div',{'class':'muted'},h('span',{id:'times'},timeText()))));
+  if(WEB&&!pushOn())out.push(h('button',{type:'button','class':'btn2',css:'margin-top:20px',on:{click:alarm}},'휴대폰 알림 켜기'));
+  out.push(h('div',{css:'text-align:center;margin-top:20px'},pushOn()?h('button',{type:'button','class':'link',on:{click:alarm}},'알림 설정'):'',h('a',{'class':'link',css:'display:inline-block;line-height:44px;text-decoration:none',href:S.url,target:'_blank',rel:'noopener noreferrer'},'구글 시트 열기'),h('div',{'class':'muted'},h('span',{id:'times'},timeText()))));
   return out}
 function share(r){var s=spOf(r.id),p=r.g&&find(r.g);return s?(s.done?won(s.total)+' 정산 끝':won(s.total)+'의 '+s.ours+'/'+s.all):p?title(p):''}
 function title(r){return r.s||(r.p==='직접 입력'&&!r.x?(r.c||'직접 입력'):r.t)}
@@ -351,6 +382,8 @@ function trend(g){
 if(WEB){window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ask=e;if(S&&tab==='book')render()});window.addEventListener('hashchange',function(){location.reload()});if(window.top!==window.self||!connect()){door();return}}
 try{Q=JSON.parse(localStorage.getItem('ledgerQ')||'[]')}catch(e){Q=[]}
 if(DATA&&DATA.book){again=DATA.cached;take(DATA);if(Q.length)again=true}
+if(WEB){var go0=(location.search.match(/[?&]go=(book|wait|stat)/)||[])[1];if(go0){history.replaceState(null,'',location.pathname);if(S){tab=go0;render()}}
+  if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.go)goTab(e.data.go)});repush()}
 if(Q.length&&S){snack('지난번에 보내지 못한 기록을 저장합니다.');pump()}else if(!S||again){again=false;load()}
 })();
 (function(){
