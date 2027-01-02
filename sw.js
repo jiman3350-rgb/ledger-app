@@ -1,5 +1,5 @@
 // 화면 파일만 휴대폰에 담아 바로 열리게 함. 가계부 내역은 다루지 않음
-const NAME='ledger-ed615da6',FILES=['./','app.js','app.css','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','badge.png'];
+const NAME='ledger-b537e8d8',FILES=['./','app.js','app.css','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','badge.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('ledger-')&&n!==NAME).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('push',e=>{let d={};try{d=e.data.json()}catch(x){}
